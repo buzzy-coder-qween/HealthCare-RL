@@ -9,9 +9,9 @@ requires = ["setuptools>=45", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "openenv-my_env"
+name = "clinical-triage-env"
 version = "0.1.0"
-description = "My Env environment for OpenEnv"
+description = "Clinical Triage Environment for Healthcare RL"
 requires-python = ">=3.10"
 dependencies = [
     # Core OpenEnv runtime (provides FastAPI server + HTTP client types)

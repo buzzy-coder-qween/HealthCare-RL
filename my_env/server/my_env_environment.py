@@ -5,10 +5,9 @@
 # LICENSE file in the root directory of this source tree.
 
 """
-My Env Environment Implementation.
+Clinical Triage Environment Implementation.
 
-A simple test environment that echoes back messages sent to it.
-Perfect for testing HTTP server infrastructure.
+A healthcare reinforcement learning environment for patient triage scenarios.
 """
 
 from uuid import uuid4
@@ -17,88 +16,101 @@ from openenv.core.env_server.interfaces import Environment
 from openenv.core.env_server.types import State
 
 try:
-    from ..models import MyAction, MyObservation
+    from ..models import PatientObservation, TriageAction, TriageReward
+    from ..tasks import TASK_REGISTRY, compute_reward
 except ImportError:
-    from models import MyAction, MyObservation
+    from models import PatientObservation, TriageAction, TriageReward
+    from tasks import TASK_REGISTRY, compute_reward
 
 
-class MyEnvironment(Environment):
+class ClinicalTriageEnv(Environment):
     """
-    A simple echo environment that echoes back messages.
+    Clinical Triage Environment for healthcare RL.
 
-    This environment is designed for testing the HTTP server infrastructure.
-    It maintains minimal state and simply echoes back whatever message it receives.
-
-    Example:
-        >>> env = MyEnvironment()
-        >>> obs = env.reset()
-        >>> print(obs.echoed_message)  # "My Env environment ready!"
-        >>>
-        >>> obs = env.step(MyAction(message="Hello"))
-        >>> print(obs.echoed_message)  # "Hello"
-        >>> print(obs.message_length)  # 5
+    An environment that simulates patient triage scenarios where agents
+    must assess patient urgency levels based on symptoms and vitals.
     """
 
-    # Enable concurrent WebSocket sessions.
-    # Set to True if your environment isolates state between instances.
-    # When True, multiple WebSocket clients can connect simultaneously, each
-    # getting their own environment instance (when using factory mode in app.py).
     SUPPORTS_CONCURRENT_SESSIONS: bool = True
 
-    def __init__(self):
-        """Initialize the my_env environment."""
+    def __init__(self, task_id='task_easy'):
+        """Initialize the clinical triage environment."""
+        self.task = TASK_REGISTRY[task_id]
+        self.state_data = {}
+        self.history = []
         self._state = State(episode_id=str(uuid4()), step_count=0)
-        self._reset_count = 0
 
-    def reset(self) -> MyObservation:
-        """
-        Reset the environment.
-
-        Returns:
-            MyObservation with a ready message
-        """
+    def reset(self) -> PatientObservation:
+        """Reset the environment and generate a new scenario."""
+        self.state_data = self.task.generate_scenario()
+        self.history = []
         self._state = State(episode_id=str(uuid4()), step_count=0)
-        self._reset_count += 1
 
-        return MyObservation(
-            echoed_message="My Env environment ready!",
-            message_length=0,
+        return self._make_observation()
+
+    def step(self, action: TriageAction) -> PatientObservation:  # type: ignore[override]
+        """Execute a triage action and return the next observation."""
+        reward = compute_reward(action.urgency_level, self.state_data['expected'])
+
+        self.history.append({
+            'action': action.urgency_level,
+            'expected': self.state_data['expected'],
+            'reward': reward
+        })
+
+        self._state.step_count += 1
+        done = len(self.history) >= self.task.total_patients
+
+        if done:
+            # Return final observation with done=True and final score
+            final_score = sum(h['reward'] for h in self.history)
+            return PatientObservation(
+                patient_id=self.state_data.get('patient_id', ''),
+                symptoms=self.state_data.get('symptoms', []),
+                vitals=self.state_data.get('vitals', {}),
+                age=self.state_data.get('age', 0),
+                gender=self.state_data.get('gender', ''),
+                chief_complaint=self.state_data.get('chief_complaint', ''),
+                step_count=self._state.step_count,
+                total_patients=self.task.total_patients,
+                done=True,
+                reward=final_score,  # Use final cumulative score
+                metadata={"final_score": final_score, "history": self.history}
+            )
+        else:
+            # Generate next patient scenario
+            self.state_data = self.task.generate_scenario()
+            obs = self._make_observation()
+            obs.reward = reward  # Set reward for this step
+            return obs
+
+    def _make_observation(self) -> PatientObservation:
+        """Create a PatientObservation from current state."""
+        return PatientObservation(
+            patient_id=self.state_data.get('patient_id', ''),
+            symptoms=self.state_data.get('symptoms', []),
+            vitals=self.state_data.get('vitals', {}),
+            age=self.state_data.get('age', 0),
+            gender=self.state_data.get('gender', ''),
+            chief_complaint=self.state_data.get('chief_complaint', ''),
+            step_count=self._state.step_count,
+            total_patients=self.task.total_patients,
             done=False,
             reward=0.0,
-        )
-
-    def step(self, action: MyAction) -> MyObservation:  # type: ignore[override]
-        """
-        Execute a step in the environment by echoing the message.
-
-        Args:
-            action: MyAction containing the message to echo
-
-        Returns:
-            MyObservation with the echoed message and its length
-        """
-        self._state.step_count += 1
-
-        message = action.message
-        length = len(message)
-
-        # Simple reward: longer messages get higher rewards
-        reward = length * 0.1
-
-        return MyObservation(
-            echoed_message=message,
-            message_length=length,
-            done=False,
-            reward=reward,
-            metadata={"original_message": message, "step": self._state.step_count},
+            metadata={"task_id": self.task.task_id}
         )
 
     @property
     def state(self) -> State:
-        """
-        Get the current environment state.
-
-        Returns:
-            Current State with episode_id and step_count
-        """
+        """Get the current environment state."""
         return self._state
+
+    def get_task_state(self) -> dict:
+        """Get detailed task state information."""
+        return {
+            'step': len(self.history),
+            'history': self.history,
+            'task': self.task.task_id,
+            'episode_id': self._state.episode_id,
+            'step_count': self._state.step_count
+        }

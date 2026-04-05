@@ -4,10 +4,11 @@
 # This source code is licensed under the BSD-style license found in the
 # LICENSE file in the root directory of this source tree.
 
-"""My Env Environment."""
+"""Clinical Triage Environment."""
 
-from .client import MyEnv
-from .models import MyAction, MyObservation
+from .client import ClinicalTriageClient
+from .models import PatientObservation, TriageAction, TriageReward
+from .tasks import TASK_REGISTRY, compute_reward
 
 __all__ = [
     "MyAction",

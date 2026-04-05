@@ -5,9 +5,9 @@
 # LICENSE file in the root directory of this source tree.
 
 """
-FastAPI application for the My Env Environment.
+FastAPI application for the Clinical Triage Environment.
 
-This module creates an HTTP server that exposes the MyEnvironment
+This module creates an HTTP server that exposes the ClinicalTriageEnv
 over HTTP and WebSocket endpoints, compatible with EnvClient.
 
 Endpoints:
@@ -36,19 +36,19 @@ except Exception as e:  # pragma: no cover
     ) from e
 
 try:
-    from ..models import MyAction, MyObservation
-    from .my_env_environment import MyEnvironment
+    from ..models import PatientObservation, TriageAction
+    from .my_env_environment import ClinicalTriageEnv
 except ModuleNotFoundError:
-    from models import MyAction, MyObservation
-    from server.my_env_environment import MyEnvironment
+    from models import PatientObservation, TriageAction
+    from server.my_env_environment import ClinicalTriageEnv
 
 
 # Create the app with web interface and README integration
 app = create_app(
-    MyEnvironment,
-    MyAction,
-    MyObservation,
-    env_name="my_env",
+    ClinicalTriageEnv,  # Changed from MyEnvironment to ClinicalTriageEnv
+    TriageAction,       # Changed from MyAction to TriageAction
+    PatientObservation, # Changed from MyObservation to PatientObservation
+    env_name="clinical-triage-env",
     max_concurrent_envs=1,  # increase this number to allow more concurrent WebSocket sessions
 )
 

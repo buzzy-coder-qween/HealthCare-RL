@@ -1,7 +1,16 @@
 spec_version: 1
-name: my_env
+name: clinical-triage-env
 type: space
 runtime: fastapi
 app: server.app:app
 port: 8000
-
+description: An AI agent triages patient symptoms into urgency levels
+task: 
+  - id:task_easy
+    difficulty: easy
+  - id:task_medium
+    difficulty: medium
+  - id:task_hard
+    difficulty: hard
+observation_space:  PatientObservation (Pydantic model)
+action_space: TriageAction (Literal urgency level)
